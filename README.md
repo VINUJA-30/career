@@ -284,3 +284,91 @@ The container keeps SQLite inside the image's writable layer, so demo data survi
 instance runs but is reset by a redeploy. For durable storage, set `DATABASE_URL` to a managed
 PostgreSQL instance (install `psycopg[binary]`) or place the SQLite file on a persistent disk
 (a paid hosting feature).
+
+## 15. The four interview rounds
+
+Each round has its own route, question format, workflow and evaluation. They share one Sidekick
+memory: every attempt writes `TopicPerformance` rows and memory entries, so the next round
+recommends work from real evidence.
+
+| Round | Route | Format | Evaluation |
+|---|---|---|---|
+| 1. Quiz / aptitude | `/rounds/quiz/setup` → `/rounds/quiz/take/:id` → `/rounds/quiz/result/:id` | One MCQ at a time, navigation panel, mark-for-review, countdown, auto-submit | Score, accuracy, topic and difficulty analysis, explanations, adaptive next quiz |
+| 2. Coding | `/rounds/coding` → `/rounds/coding/:key` | Problem statement, editor, language select, Run / Submit / Reset, sample + custom input | Real execution verdict: accepted, wrong answer, compilation error, runtime error, time limit; runtime and memory measured per case |
+| 3. Technical interview | `/rounds/technical` | Conversational, one question at a time, typed answers, follow-ups | Per-question score, missing points, model answer, overall report |
+| 4. HR interview | `/rounds/hr` | Conversational behavioural interview with situational follow-ups | Rubric (clarity, structure, relevance, professionalism, behavioural reasoning), strengths, improvements, suggested answers |
+
+Both preparation modes are available in every round: **resume-based** (questions derived from the
+uploaded resume skills, projects and languages) and **general** (chosen domain, topic and
+difficulty). Resume mode returns a clear 409 when no resume has been uploaded, instead of quietly
+falling back to generic questions.
+
+### Round 1 – assessment workflow
+
+`POST /api/rounds/quiz/start` accepts `category` (`aptitude` / `technical` / `resume` / `mixed`),
+`mode`, `subject`, `topic`, `difficulty`, `question_count` and `duration_seconds`, then builds a
+paper from `knowledge.py` (aptitude + technical banks) or `knowledge_rounds.py` (resume-derived
+items). The paper is persisted, so reloading the page resumes the same quiz. Submission stores
+`time_taken_seconds`, `unanswered_count`, `marked_count` and `auto_submitted` alongside the answers,
+and returns topic analysis plus the stored adaptive recommendation.
+
+### Round 2 – real execution, never faked
+
+`backend/code_runner.py` runs submissions in a sandbox: a private temporary directory, a wall-clock
+timeout, output caps, and no shell interpolation of user code. `coding.judge()` executes every test
+case and reports only what happened. Hidden test cases are executed but their input and expected
+output are never serialized to the browser. When a toolchain is missing, the API answers 409
+("execution unavailable") rather than pretending the code passed. `Run` compares the first sample
+case, or reports `ran` for a custom input that has no expected output.
+
+### Rounds 3 and 4 – conversational evaluation
+
+`interviews.py` asks one question at a time, scores each answer with a rubric, and decides whether
+to follow up (a weak answer triggers a simpler follow-up) or advance. The technical round weighs
+correctness and problem solving; the HR round weighs structure, clarity, relevance and
+professionalism, and never claims to measure facial expression or vocal tone — the report carries a
+`disclaimer` stating that evaluation is text-based.
+
+### Round API reference (all JWT-protected, user-scoped)
+
+| Method & path | Purpose |
+|---|---|
+| `GET /api/rounds/quiz/config` | Categories, subjects, topics, difficulties |
+| `POST /api/rounds/quiz/start` · `GET /api/rounds/quiz/:id` · `POST /api/rounds/quiz/:id/submit` · `GET /api/rounds/quiz/history` | Assessment lifecycle |
+| `GET /api/rounds/coding/languages` · `GET /api/rounds/coding/problems` · `GET /api/rounds/coding/problems/:key` | Catalogue with real toolchain availability |
+| `POST /api/rounds/coding/run` · `POST /api/rounds/coding/submit` · `GET /api/rounds/coding/submissions` | Execution, verdict, history |
+| `GET /api/rounds/technical/config` · `POST /api/rounds/technical/start` · `GET /api/rounds/technical/:id` · `POST /api/rounds/technical/:id/answer` · `POST /api/rounds/technical/:id/finish` · `GET /api/rounds/technical/history` | Technical interview |
+| `GET /api/rounds/hr/config` · `POST /api/rounds/hr/start` · `GET /api/rounds/hr/:id` · `POST /api/rounds/hr/:id/answer` · `POST /api/rounds/hr/:id/finish` · `GET /api/rounds/hr/history` | HR interview |
+
+Every round endpoint enforces ownership: another user's quiz or session id returns 404.
+
+### Database additions
+
+`CodingSubmission` (code, language, status, per-test evidence, runtime, memory) and `RoundQuestion`
+(question, rubric, answer, score, feedback, follow-up flag) were added to the existing models.
+No existing table or column was renamed or dropped, so earlier Sidekick data stays intact.
+
+### Testing the four rounds
+
+```bash
+cd backend && pytest -q tests          # full suite, includes tests/test_rounds.py
+```
+
+`tests/test_rounds.py` covers: authentication on every round endpoint, aptitude/technical/resume
+generation, timer and auto-submit metadata, topic-level scoring, adaptive re-recommendation after a
+poor score, coding catalogue and real execution (accepted, wrong answer, compile error),
+technical follow-up behaviour and stored performance, the HR rubric report, resume-mode 409, and
+cross-user isolation. Tests assert stored rows and executed output — no hardcoded demo results.
+
+### Round requirement mapping
+
+| Requirement | Implementation |
+|---|---|
+| Four genuinely different rounds | Separate pages, endpoints, generators and evaluators per round |
+| Aptitude / technical / resume MCQs | `knowledge.py`, `knowledge_rounds.py`, `rounds_api.quiz_start` |
+| Timer, navigation, mark for review, auto-submit | `AssessmentTake.jsx` + submit metadata in `rounds_api.py` |
+| Real code execution with hidden tests | `code_runner.py` sandbox + `coding.judge()` |
+| Interactive technical interview with follow-ups | `interviews.py` technical engine |
+| Conversational HR interview with rubric | `interviews.py` HR engine + `_evaluate_hr` |
+| Resume-based and general modes | `mode` on every round start endpoint |
+| Sidekick memory across rounds | `record_activity`, `TopicPerformance`, `set_memory` calls from each round |
