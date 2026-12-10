@@ -737,6 +737,16 @@ def generate_quiz(user_id, subject, question_count=10, difficulty=None, topics=N
             if not any(q['id'] == question['id'] for q in selected):
                 selected.append(question)
 
+    if not reason:
+        # Every quiz explains itself, including one the user asked for directly.
+        if weak_names:
+            reason = ('Focused on %s because your recent results there were below target.'
+                      % ', '.join(weak_names[:3]))
+        else:
+            reason = ('Baseline coverage of %s because you have no stored results there yet.'
+                      % ', '.join(target_topics[:2]))
+        reason += ' Difficulty: %s.' % difficulty
+
     quiz = Quiz(user_id=user_id, subject=subject, difficulty=difficulty,
                 question_count=len(selected), status='active',
                 source_quiz_id=source_quiz_id, recommendation_reason=reason)
