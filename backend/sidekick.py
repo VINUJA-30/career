@@ -810,15 +810,22 @@ def quiz_payload(user_id, quiz_id, include_answers=False):
             'options': _loads(q.options, []),
             'topic': q.topic,
             'difficulty': q.difficulty,
-            'marks': q.marks,
+            'marks': 1,
             'order_index': q.order_index,
         }
         if include_answers or submitted:
             item['correct_index'] = q.correct_index
             item['explanation'] = q.explanation
         if q.id in answers:
-            item['selected_index'] = answers[q.id].selected_index
-            item['is_correct'] = answers[q.id].is_correct
+            row = answers[q.id]
+            item['selected_index'] = row.selected_index
+            item['is_correct'] = row.is_correct
+            # Objective MCQ review: one mark, no partial credit.
+            item['status'] = ('correct' if row.is_correct
+                              else 'unanswered' if row.selected_index is None
+                              else 'incorrect')
+            item['marks_awarded'] = 1 if row.is_correct else 0
+            item['marks_available'] = 1
         payload['questions'].append(item)
     return payload
 
@@ -1043,9 +1050,9 @@ def quiz_result(user_id, quiz_id):
         'difficulty': quiz.difficulty,
         'evaluation': assessment.EVALUATION,
         'marks_per_question': assessment.MARKS_PER_QUESTION,
-        'score': quiz.score,
-        'max_score': quiz.max_score,
-        'marks_label': '%s/%s' % (quiz.score or 0, quiz.max_score or 0),
+        'score': int(round(quiz.score or 0)),
+        'max_score': int(round(quiz.max_score or 0)),
+        'marks_label': '%d/%d' % (int(round(quiz.score or 0)), int(round(quiz.max_score or 0))),
         'accuracy': quiz.accuracy,
         'accuracy_pct': round((quiz.accuracy or 0) * 100, 1),
         'total_questions': total_questions,
