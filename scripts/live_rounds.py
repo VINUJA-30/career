@@ -90,8 +90,9 @@ check('round 1 unanswered tracked', result.get('unanswered_count') == 1)
 
 # --- Round 2: coding with real execution -----------------------------------
 status, languages = call('GET', '/api/rounds/coding/languages', token=token)
-check('round 2 languages', status == 200 and any(l['available'] for l in languages.get('languages', [])),
-      languages.get('languages'))
+available = [name for name, info in (languages or {}).items()
+             if isinstance(info, dict) and info.get('available')]
+check('round 2 languages', status == 200 and bool(available), available)
 
 status, problems = call('GET', '/api/rounds/coding/problems', token=token)
 check('round 2 catalogue', status == 200 and any(p['key'] == 'array-sum'
@@ -158,8 +159,8 @@ check('round 3 per-question feedback',
       bool(tech_done.get('report', {}).get('per_question')))
 
 status, tech_history = call('GET', '/api/rounds/technical/history', token=token)
-check('round 3 history stored',
-      status == 200 and any(item['id'] == tech_id for item in tech_history.get('history', [])),
+rows = tech_history if isinstance(tech_history, list) else tech_history.get('history', [])
+check('round 3 history stored', status == 200 and any(item.get('id') == tech_id for item in rows),
       status)
 
 # --- Round 4: HR interview -------------------------------------------------
