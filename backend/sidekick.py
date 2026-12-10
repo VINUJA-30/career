@@ -366,6 +366,9 @@ def get_profile(user_id):
     pref = get_memory_value(user_id, 'learning_preference', 'difficulty_preference')
     if pref:
         profile['difficulty_preference'] = pref
+    style = get_memory_value(user_id, 'learning_preference', 'learning_style')
+    if style:
+        profile['learning_style'] = style
     profile['missing_fields'] = missing_fields(profile)
     profile['complete'] = not profile['missing_fields']
     return profile
@@ -1946,7 +1949,8 @@ def handle_chat(user_id, message, session_id=None, lang='en'):
     if not session:
         session = latest_session(user_id)
     if not session or session.ended_at:
-        session = start_session(user_id)
+        started = start_session(user_id)
+        session = SidekickSession.query.filter_by(id=started['id'], user_id=user_id).first()
 
     record_message(user_id, session.id, 'user', text)
     profile_before = get_profile(user_id)
