@@ -47,7 +47,11 @@ LANGUAGES = {
     'python': {
         'label': 'Python 3',
         'source': 'main.py',
-        'compiled': False,
+        # Python is interpreted, but a syntax error must still be reported as a
+        # compilation error instead of a runtime failure, so the source is
+        # byte-compiled first (no execution happens at this step).
+        'compiled': True,
+        'compile': [sys.executable or '/usr/local/bin/python3', '-B', '-m', 'py_compile', 'main.py'],
         'run': _python_argv,
         'tool': 'python3',
     },
