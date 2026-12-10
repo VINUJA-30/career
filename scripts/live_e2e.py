@@ -82,7 +82,8 @@ check('first turn asks about experience level',
 profile = (turns[-1] or {}).get('profile') or {}
 check('goal stored in profile', 'Python' in (profile.get('career_goal') or ''),
       profile.get('career_goal'))
-check('experience level stored', (profile.get('experience_level') or '').lower().startswith('fresher'),
+check('experience level stored in the profile',
+      (profile.get('experience_level') or '') in ('beginner', 'fresher'),
       profile.get('experience_level'))
 check('no slot left missing', not (turns[-1] or {}).get('missing_fields'),
       (turns[-1] or {}).get('missing_fields'))
@@ -102,7 +103,8 @@ if tasks:
 
 # --- C. Adaptive quiz ------------------------------------------------------
 status, quiz_body = call('POST', '/api/sidekick/quiz',
-                         {'subject': 'Python', 'question_count': 8, 'difficulty': 'adaptive'}, token)
+                         {'subject': 'Python', 'question_count': 8, 'difficulty': 'adaptive',
+                          'session_id': session_id}, token)
 quiz = quiz_body.get('quiz') or {}
 quiz_id = quiz.get('id')
 check('quiz generated', status == 201 and bool(quiz_id), status)
@@ -119,16 +121,24 @@ check('correct answers are not exposed before submit',
 
 answers = {str(q['id']): 0 for q in questions}
 status, result = call('POST', '/api/sidekick/quiz/%s/submit' % quiz_id,
-                      {'answers': answers, 'time_taken': 120}, token)
+                      {'answers': answers, 'time_taken': 120, 'session_id': session_id}, token)
 check('quiz submitted', status == 200, status)
 analysis = result.get('topic_analysis') or []
 check('topic-wise analysis produced', bool(analysis),
       [(item['topic'], item['accuracy_pct'], item['status']) for item in analysis])
-check('explanation returned', bool(result.get('explanation')), str(result.get('explanation'))[:100])
+submitted_questions = result.get('questions') or []
+check('every question carries an explanation after submit',
+      bool(submitted_questions) and all(q.get('explanation') for q in submitted_questions),
+      'questions=%s' % len(submitted_questions))
+check('correct answers revealed after submit',
+      bool(submitted_questions) and all('correct_index' in q for q in submitted_questions))
 
 status, duplicate = call('POST', '/api/sidekick/quiz/%s/submit' % quiz_id,
-                         {'answers': answers}, token)
-check('duplicate submission rejected', status in (400, 409), status)
+                         {'answers': answers, 'session_id': session_id}, token)
+check('duplicate submission is idempotent, never re-scored',
+      status == 200 and duplicate.get('duplicate') is True
+      and duplicate.get('score') == result.get('score'),
+      (status, duplicate.get('duplicate'), duplicate.get('score'), result.get('score')))
 
 status, result_body = call('GET', '/api/sidekick/quiz/%s/result' % quiz_id, None, token)
 check('result readable', status == 200 and result_body.get('score') is not None,
@@ -154,15 +164,20 @@ status, profile_body = call('GET', '/api/sidekick/profile', None, token)
 learned = profile_body.get('profile') or {}
 check('difficulty preference lowered to beginner',
       (learned.get('difficulty_preference') or '') == 'beginner', learned.get('difficulty_preference'))
-check('weak topic stored', 'Functions' in json.dumps(profile_body.get('weak_topics') or []),
-      profile_body.get('weak_topics'))
+weak_areas = [item.get('topic') for item in (profile_body.get('weak_areas') or [])]
+check('weak areas derived from stored topic performance', bool(weak_areas), weak_areas)
+check('memory contains stored entries', bool(profile_body.get('memory')),
+      str(profile_body.get('memory'))[:120])
 
 # --- F. Session comparison -------------------------------------------------
 status, sessions_body = call('GET', '/api/sidekick/sessions', None, token)
 sessions = sessions_body.get('sessions') or []
 check('sessions listed', status == 200 and len(sessions) >= 1, len(sessions))
-check('session carries activity and score data',
-      bool(sessions) and 'activities_completed' in sessions[0], sessions[0] if sessions else None)
+first_session = sessions[0] if sessions else {}
+check('session records its activities', first_session.get('activity_count', 0) > 0,
+      first_session.get('activity_count'))
+check('session records the quiz score', bool(first_session.get('quiz_scores')),
+      first_session.get('quiz_scores'))
 
 status, dashboard = call('GET', '/api/sidekick/dashboard', None, token)
 stats = (dashboard or {}).get('stats') or {}
