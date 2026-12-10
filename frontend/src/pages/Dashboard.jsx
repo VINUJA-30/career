@@ -10,7 +10,8 @@ import {
   AlertCircle,
   LogOut,
   ChevronRight,
-  Globe
+  Globe,
+  Sparkles
 } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
 
@@ -60,6 +61,9 @@ export default function Dashboard() {
             </select>
           </div>
 
+          <button onClick={() => navigate('/sidekick')} style={{ width: 'auto', background: 'var(--primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Sparkles size={18} /> Sidekick
+          </button>
           <button onClick={() => navigate('/analytics')} style={{ width: 'auto', background: 'transparent', border: '1px solid var(--surface-border)', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <BarChart3 size={18} /> {t('analytics')}
           </button>
@@ -102,6 +106,24 @@ export default function Dashboard() {
               </span>
             )) : <span style={{ color: 'var(--text-secondary)', fontStyle: 'italic' }}>{t('no_data')}</span>}
           </div>
+        </div>
+      </div>
+
+      {/* Sidekick entry point */}
+      <div className="glass-card" style={{ marginTop: '2rem', padding: '1.5rem', borderLeft: '4px solid var(--primary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap' }}>
+        <div style={{ maxWidth: '640px' }}>
+          <h2 style={{ margin: '0 0 0.4rem 0', fontSize: '1.3rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <Sparkles size={20} /> AI Sidekick
+          </h2>
+          <p style={{ color: 'var(--text-secondary)', margin: 0, lineHeight: 1.6, fontSize: '0.95rem' }}>
+            Tell the Sidekick your goal and it asks what it needs, builds a personalised plan, runs adaptive quizzes,
+            remembers your weak topics and adjusts the next activity from your real results.
+          </p>
+        </div>
+        <div className="flex" style={{ gap: '0.6rem', flexWrap: 'wrap' }}>
+          <button onClick={() => navigate('/sidekick')} style={{ width: 'auto' }}>Open chat</button>
+          <button onClick={() => navigate('/quizzes')} style={{ width: 'auto', background: 'transparent', border: '1px solid var(--surface-border)' }}>Quizzes</button>
+          <button onClick={() => navigate('/plan')} style={{ width: 'auto', background: 'transparent', border: '1px solid var(--surface-border)' }}>My plan</button>
         </div>
       </div>
 
