@@ -1695,6 +1695,10 @@ def start_session(user_id):
 
 
 def session_payload(user_id, session):
+    if isinstance(session, dict):
+        session = SidekickSession.query.filter_by(user_id=user_id, id=session.get('id')).first()
+    if session is None:
+        return None
     snapshot = _loads(session.memory_snapshot, {})
     return {
         'id': session.id,
