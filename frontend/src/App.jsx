@@ -7,6 +7,13 @@ import InterviewSession from './pages/InterviewSession';
 import Report from './pages/Report';
 import Analytics from './pages/Analytics';
 import History from './pages/History';
+import SidekickChat from './pages/SidekickChat';
+import LearnerProfile from './pages/LearnerProfile';
+import PrepPlan from './pages/PrepPlan';
+import QuizDashboard from './pages/QuizDashboard';
+import QuizTake from './pages/QuizTake';
+import QuizResult from './pages/QuizResult';
+import SessionComparison from './pages/SessionComparison';
 import { LanguageProvider } from './context/LanguageContext';
 
 const ProtectedRoute = ({ children }) => {
@@ -27,6 +34,13 @@ function App() {
             <Route path="/report/:id" element={<ProtectedRoute><Report /></ProtectedRoute>} />
             <Route path="/analytics" element={<ProtectedRoute><Analytics /></ProtectedRoute>} />
             <Route path="/history" element={<ProtectedRoute><History /></ProtectedRoute>} />
+            <Route path="/sidekick" element={<ProtectedRoute><SidekickChat /></ProtectedRoute>} />
+            <Route path="/profile" element={<ProtectedRoute><LearnerProfile /></ProtectedRoute>} />
+            <Route path="/plan" element={<ProtectedRoute><PrepPlan /></ProtectedRoute>} />
+            <Route path="/quizzes" element={<ProtectedRoute><QuizDashboard /></ProtectedRoute>} />
+            <Route path="/quiz/:id" element={<ProtectedRoute><QuizTake /></ProtectedRoute>} />
+            <Route path="/quiz/:id/result" element={<ProtectedRoute><QuizResult /></ProtectedRoute>} />
+            <Route path="/sessions" element={<ProtectedRoute><SessionComparison /></ProtectedRoute>} />
           </Routes>
         </div>
       </LanguageProvider>
