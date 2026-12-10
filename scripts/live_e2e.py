@@ -24,6 +24,8 @@ def call(method, path, body=None, token=None):
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(BASE + path, data=data, method=method)
     request.add_header('Content-Type', 'application/json')
+    request.add_header('Accept', 'application/json')
+    request.add_header('User-Agent', 'career-connect-live-e2e/1.0')
     if token:
         request.add_header('Authorization', 'Bearer ' + token)
     try:
