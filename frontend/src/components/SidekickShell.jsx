@@ -1,11 +1,12 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Bot, CalendarCheck, ListChecks, LineChart, UserCog, Mic, BarChart3, LogOut } from 'lucide-react';
+import { Bot, CalendarCheck, ListChecks, LineChart, UserCog, Mic, BarChart3, LogOut, Layers } from 'lucide-react';
 
 const NAV = [
   { path: '/sidekick', label: 'Sidekick', icon: Bot },
   { path: '/plan', label: 'Plan', icon: CalendarCheck },
   { path: '/quizzes', label: 'Quizzes', icon: ListChecks },
+  { path: '/rounds', label: 'Rounds', icon: Layers },
   { path: '/sessions', label: 'Progress', icon: LineChart },
   { path: '/profile', label: 'Memory', icon: UserCog },
   { path: '/dashboard', label: 'Interviews', icon: Mic },
