@@ -708,7 +708,7 @@ def record_topic_performance(user_id, problem, result):
 def submission_payload(row, include_code=False):
     detail = {}
     try:
-        detail = json.loads(row.detail_json or '{}')
+        detail = json.loads(row.detail or '{}')
     except (TypeError, ValueError):
         detail = {}
     payload = {
