@@ -14,7 +14,10 @@ import sidekick
 
 FRONTEND_DIST = os.environ.get('FRONTEND_DIST') or os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'frontend', 'dist')
-app = Flask(__name__, static_folder=FRONTEND_DIST, static_url_path='')
+# static_url_path must NOT be '' : that registers a catch-all /<path:filename> static
+# route which shadows SPA deep links (/sidekick, /quizzes, ...) and answers them with 404.
+# All frontend files are served by serve_frontend() below, which falls back to index.html.
+app = Flask(__name__, static_folder=FRONTEND_DIST, static_url_path='/__static')
 
 # Production CORS
 allowed_origin = os.environ.get('ALLOWED_ORIGIN', '*')
