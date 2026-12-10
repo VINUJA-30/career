@@ -17,7 +17,7 @@ PY_SUM_OK = (
     "print(sum(int(v) for v in data[1:1 + n]))\n"
 )
 
-PY_SUM_WRONG = "import sys\nsys.stdin.read()\nprint(0)\n"
+PY_SUM_WRONG = "import sys\nsys.stdin.read()\nprint(-999999)\n"
 
 
 def start_round(client, headers, round_type, **payload):
@@ -106,7 +106,10 @@ def test_round1_submission_scores_topics_and_stores_metadata(client):
 
     stored = client.get(f"/api/sidekick/quiz/{quiz['id']}/result", headers=headers)
     assert stored.status_code == 200
-    assert stored.get_json()['quiz']['status'] == 'submitted'
+    stored_body = stored.get_json()
+    assert stored_body['quiz_id'] == quiz['id']
+    assert stored_body['submitted_at'] is not None
+    assert stored_body['correct_count'] == len(questions) - 1
 
 
 def test_round1_poor_score_changes_the_next_recommendation(client):
