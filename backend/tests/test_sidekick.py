@@ -29,8 +29,8 @@ def test_sidekick_endpoints_require_authentication(client):
 
 def test_existing_features_still_work(client):
     headers = register(client, email='legacy@example.com')
-    analytics = client.get('/api/analytics', headers=headers)
-    history = client.get('/api/history', headers=headers)
+    analytics = client.get('/api/analytics/summary', headers=headers)
+    history = client.get('/api/reports/history', headers=headers)
     assert analytics.status_code == 200
     assert history.status_code == 200
     # login with the same credentials keeps working after the upgrade
