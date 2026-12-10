@@ -25,6 +25,12 @@ for _provider_key in ('OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY',
                       'ANTHROPIC_API_KEY', 'HF_TOKEN'):
     os.environ.pop(_provider_key, None)
 
+# The in-process limiter is per user+route and would trip across tests in one
+# process; 0 disables a bucket (production keeps the defaults from the API).
+os.environ['SIDEKICK_RATE_LIMIT_CHAT'] = '0'
+os.environ['SIDEKICK_RATE_LIMIT_QUIZ'] = '0'
+os.environ['SIDEKICK_RATE_LIMIT_DEFAULT'] = '0'
+
 import pytest  # noqa: E402  (import after environment setup)
 
 from app import app as flask_app  # noqa: E402
