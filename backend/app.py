@@ -4,7 +4,7 @@ from flask_cors import CORS
 from dotenv import load_dotenv
 from flask_jwt_extended import JWTManager, create_access_token, jwt_required, get_jwt_identity
 from werkzeug.security import generate_password_hash, check_password_hash
-from models import db, User, ResumeData, InterviewSession, QuestionLog
+from models import db, User, ResumeData, InterviewSession, QuestionLog, ensure_schema
 from datetime import datetime
 import json
 
@@ -35,11 +35,18 @@ db.init_app(app)
 
 with app.app_context():
     db.create_all()
+    # Additive migration for the four-round upgrade (ALTER TABLE ADD COLUMN only).
+    ensure_schema()
 
 # Sidekick (Vlinder Track 2): memory, plans, adaptive quizzes, sessions
 from sidekick_api import bp as sidekick_bp  # noqa: E402  (needs db/models ready)
 
 app.register_blueprint(sidekick_bp)
+
+# Four interview rounds: assessment, coding, technical, HR
+from rounds_api import bp as rounds_bp  # noqa: E402  (needs db/models ready)
+
+app.register_blueprint(rounds_bp)
 
 @app.route('/health', methods=['GET'])
 def health_check():
