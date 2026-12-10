@@ -593,9 +593,11 @@ def judge(problem, language, code, mode='submit', custom_input=None):
     with Sandbox(language, code) as sandbox:
         if sandbox.compile_failed:
             compile_log = sandbox.compile_result
+            compile_text = (compile_log['stderr'] or compile_log['stdout'])[:4000]
             return {
                 'status': 'compilation_error',
-                'compile_output': (compile_log['stderr'] or compile_log['stdout'])[:4000],
+                'compile_output': compile_text,
+                'error': compile_text or 'Compilation failed.',
                 'total': len(cases), 'passed': 0, 'failed': len(cases),
                 'cases': [], 'runtime_ms': 0.0, 'memory_kb': 0.0,
             }
@@ -641,6 +643,17 @@ def judge(problem, language, code, mode='submit', custom_input=None):
     elif status == 'accepted' and not comparable:
         # Custom input runs have nothing to compare against: report what happened.
         status = 'ran'
+
+    error_message = None
+    if status in ('runtime_error', 'time_limit_exceeded', 'memory_limit_exceeded'):
+        failing = next((c for c in results if c['verdict'] == status), None) or {}
+        # Hidden test inputs stay hidden: only the program's own error output is
+        # surfaced, with a generic fallback when the failing case was hidden.
+        error_message = failing.get('stderr') or {
+            'runtime_error': 'The program exited with a non-zero status.',
+            'time_limit_exceeded': 'The program exceeded the time limit.',
+            'memory_limit_exceeded': 'The program exceeded the memory limit.',
+        }[status]
     return {
         'status': status,
         'total': total,
@@ -650,6 +663,7 @@ def judge(problem, language, code, mode='submit', custom_input=None):
         'runtime_ms': round(max_ms, 2),
         'memory_kb': round(max_kb, 1),
         'compile_output': None,
+        'error': error_message,
     }
 
 
