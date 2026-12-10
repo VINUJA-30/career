@@ -97,11 +97,11 @@ def test_round1_submission_scores_topics_and_stores_metadata(client):
     assert response.status_code == 200, response.get_data(as_text=True)
     result = response.get_json()
 
-    assert result['correct'] == len(questions) - 1
+    assert result['correct_count'] == len(questions) - 1
     assert result['unanswered_count'] == 1
     assert result['marked_count'] == 1
     assert result['auto_submitted'] is True
-    assert result['time_taken'] == 240
+    assert result['time_taken_seconds'] == 240
     assert result['topic_analysis'], result
 
     stored = client.get(f"/api/sidekick/quiz/{quiz['id']}/result", headers=headers)
@@ -119,7 +119,7 @@ def test_round1_poor_score_changes_the_next_recommendation(client):
     wrong = {str(q['id']): (q['correct_index'] + 1) % len(q['options']) for q in questions}
     first = client.post(f"/api/rounds/quiz/{quiz['id']}/submit", headers=headers,
                         json={'answers': wrong, 'time_taken_seconds': 120}).get_json()
-    assert first['correct'] == 0
+    assert first['correct_count'] == 0
 
     second = client.post('/api/rounds/quiz/start', headers=headers, json={
         'category': 'technical', 'mode': 'general', 'subject': 'Python',
@@ -256,7 +256,7 @@ def test_round3_technical_interview_evaluates_and_adapts(client):
     assert report['recommendations']
 
     history = client.get('/api/rounds/technical/history', headers=headers).get_json()
-    assert history and history[0]['session_id'] == session['session_id']
+    assert history and history[0]['id'] == session['session_id']
 
     with app.app_context():
         rows = TopicPerformance.query.filter_by(subject='Technical Interview').all()
