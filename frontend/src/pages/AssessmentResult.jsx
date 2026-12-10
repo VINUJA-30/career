@@ -53,9 +53,24 @@ export default function AssessmentResult() {
 
       {result && (
         <>
+          <div className="glass-card" style={{ padding: '1.25rem', marginTop: '1rem' }}>
+            <p style={{ margin: 0, fontSize: '0.72rem', letterSpacing: '0.09em', color: 'var(--text-secondary)' }}>QUIZ RESULT</p>
+            <div className="flex items-baseline" style={{ gap: '0.6rem', flexWrap: 'wrap', alignItems: 'baseline' }}>
+              <strong style={{ fontSize: '2.1rem', lineHeight: 1.2 }}>
+                {result.score ?? correct}/{result.max_score ?? questions.length}
+              </strong>
+              <span style={{ color: 'var(--text-secondary)' }}>Marks</span>
+              <strong style={{ fontSize: '1.15rem', color: barColor(accuracy) }}>{accuracy}% Accuracy</strong>
+            </div>
+            <p style={{ margin: '0.35rem 0 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+              Objective MCQ grading: every question carries 1 mark, a correct option earns that mark,
+              and incorrect or unanswered questions earn 0. No partial marks and no AI scoring.
+            </p>
+          </div>
+
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.75rem', marginTop: '1rem' }}>
             {[
-              { label: 'Score', value: `${result.score ?? correct}/${result.max_score ?? questions.length}` },
+              { label: 'Marks', value: `${result.score ?? correct}/${result.max_score ?? questions.length}` },
               { label: 'Accuracy', value: `${accuracy}%` },
               { label: 'Correct', value: correct },
               { label: 'Incorrect', value: incorrect },
@@ -131,6 +146,10 @@ export default function AssessmentResult() {
                     <Icon size={16} color={color} style={{ marginTop: 3 }} />
                     <strong style={{ fontSize: '0.92rem', lineHeight: 1.5 }}>{i + 1}. {q.question}</strong>
                   </div>
+                  <p style={{ margin: '0 0 0.35rem 1.5rem', fontSize: '0.78rem', fontWeight: 600, color }}>
+                    Question {i + 1} – {q.is_correct ? 'Correct' : skipped ? 'Unanswered' : 'Incorrect'}
+                    {!q.is_correct && <span style={{ fontWeight: 400, color: 'var(--text-secondary)' }}> · 0 marks</span>}
+                  </p>
                   <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: '0 0 0.35rem 1.5rem' }}>
                     {q.topic} · {q.difficulty} · {q.marks} mark{Number(q.marks) === 1 ? '' : 's'}
                     {skipped ? ' · not answered' : ''}
