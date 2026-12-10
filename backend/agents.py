@@ -7,6 +7,8 @@ configured: each one falls back to deterministic, data-driven logic.
 
 import json
 import os
+import re
+import time
 
 import httpx
 
@@ -14,12 +16,24 @@ OPENAI_KEY = os.environ.get("OPENAI_API_KEY")
 GEMINI_KEY = os.environ.get("GOOGLE_API_KEY")
 GROQ_KEY = os.environ.get("GROQ_API_KEY")
 
+# Gemini 1.5 Flash is retired by the provider. The default below is a currently
+# supported Flash model and every id stays overridable from the environment.
+GEMINI_DEFAULT_MODEL = "gemini-2.5-flash"
+GEMINI_FALLBACK_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest")
+
 MODELS = {
     "groq": os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile"),
     "openai": os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
-    "gemini": os.environ.get("GEMINI_MODEL", "gemini-1.5-flash"),
+    "gemini": os.environ.get("GEMINI_MODEL", GEMINI_DEFAULT_MODEL),
 }
 AI_TIMEOUT = float(os.environ.get("AI_TIMEOUT_SECONDS", "12"))
+
+# Last provider/model that answered, plus sanitized failure evidence for the
+# health endpoint. Nothing here ever contains a credential value.
+LAST_MODEL_USED = None
+LAST_ERRORS = []
+_PROBE_CACHE = {"at": 0.0, "payload": None}
+PROBE_TTL_SECONDS = 30.0
 
 
 def _usable(value):
@@ -40,10 +54,49 @@ def llm_available():
     return bool(GROQ_KEY or GEMINI_KEY or OPENAI_KEY)
 
 
+def _scrub(text):
+    """Remove any credential value from a message before it is logged/returned."""
+    value = str(text or "")
+    for key in (GROQ_KEY, GEMINI_KEY, OPENAI_KEY):
+        if key:
+            value = value.replace(key, "[redacted]")
+    return re.sub(r"(key=)[^&\s\"']+", r"\1[redacted]", value)
+
+
+class ProviderError(Exception):
+    """HTTP failure from a provider, with the status code kept for diagnostics."""
+
+    def __init__(self, status_code, detail=""):
+        super().__init__("%s %s" % (status_code, _scrub(detail)[:160]))
+        self.status_code = status_code
+        self.detail = _scrub(detail)[:200]
+
+
+def _error_reason(status):
+    return {
+        400: "invalid_request_or_key",
+        401: "invalid_key",
+        403: "key_not_authorised",
+        404: "model_not_found",
+        429: "quota_or_rate_limit",
+        500: "provider_error",
+        503: "provider_unavailable",
+    }.get(status, "http_%s" % status)
+
+
+def _remember(provider, status, reason):
+    LAST_ERRORS.append({"provider": provider, "status": status,
+                        "reason": _scrub(reason)[:160]})
+    del LAST_ERRORS[:-5]
+    # Only the provider name and status are printed: never the request URL.
+    print("--- AI Engine: %s failed (%s) ---" % (provider, status or "error"))
+
+
 def _post_json(url, headers, payload):
     with httpx.Client(timeout=AI_TIMEOUT) as client:
         response = client.post(url, headers=headers, json=payload)
-        response.raise_for_status()
+        if response.status_code >= 400:
+            raise ProviderError(response.status_code, response.text)
         return response.json()
 
 
@@ -62,17 +115,45 @@ def _openai_style(url, key, model, system, prompt, is_json):
     return data["choices"][0]["message"]["content"]
 
 
-def _gemini(key, model, system, prompt, is_json):
+def _gemini_call(key, model, system, prompt, is_json):
+    """One Gemini generateContent call.
+
+    The credential travels in the x-goog-api-key header instead of the query
+    string, so it can never appear in an error message, log line or URL.
+    """
+    global LAST_MODEL_USED
     url = ("https://generativelanguage.googleapis.com/v1beta/models/"
-           + model + ":generateContent?key=" + key)
+           + model + ":generateContent")
     payload = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
     }
     if is_json:
         payload["generationConfig"] = {"responseMimeType": "application/json"}
-    data = _post_json(url, {}, payload)
-    return data["candidates"][0]["content"]["parts"][0]["text"]
+    data = _post_json(url, {"x-goog-api-key": key}, payload)
+    text = data["candidates"][0]["content"]["parts"][0]["text"]
+    LAST_MODEL_USED = model
+    return text
+
+
+def _gemini(key, model, system, prompt, is_json):
+    """Try the configured model, then any other supported Flash id on a 404.
+
+    A retired or unknown model id must not break AI generation when the key is
+    valid, so a not-found response falls through to the next known-good id.
+    """
+    candidates = [model] + [m for m in GEMINI_FALLBACK_MODELS if m != model]
+    last = None
+    for candidate in candidates:
+        try:
+            return _gemini_call(key, candidate, system, prompt, is_json)
+        except ProviderError as exc:
+            last = exc
+            if exc.status_code in (400, 401, 403, 429):
+                raise
+        except (KeyError, IndexError, TypeError):
+            last = ProviderError(502, "unexpected_response_shape")
+    raise last or ProviderError(502, "gemini_unavailable")
 
 
 def _parse_json(text):
@@ -112,10 +193,120 @@ def unified_query(prompt, system_instruction, is_json=False, lang='en'):
     for name, call in attempts:
         try:
             content = call()
-            return _parse_json(content) if is_json else content
-        except Exception as exc:
-            print("--- AI Engine: %s failed (%s) ---" % (name, type(exc).__name__))
+            if content:
+                return _parse_json(content) if is_json else content
+        except ProviderError as exc:
+            _remember(name, exc.status_code, exc.detail)
+        except json.JSONDecodeError:
+            _remember(name, 200, "invalid_json_response")
+        except Exception as exc:  # network, timeout, shape
+            _remember(name, None, type(exc).__name__)
     return None
+
+
+def configured_providers():
+    """Which providers have a credential, with the model each would use."""
+    providers = []
+    if GROQ_KEY:
+        providers.append({"name": "groq", "model": MODELS["groq"], "configured": True})
+    if GEMINI_KEY:
+        providers.append({"name": "gemini", "model": MODELS["gemini"], "configured": True})
+    if OPENAI_KEY:
+        providers.append({"name": "openai", "model": MODELS["openai"], "configured": True})
+    return providers
+
+
+def gemini_health(probe=True):
+    """Verify the Gemini credential, model availability and a real response.
+
+    Returns booleans and status codes only. The credential value is never part
+    of the payload, and probe responses are cached briefly so the endpoint can
+    be checked without burning quota on every request.
+    """
+    info = {
+        "provider": "gemini",
+        "key_variable": "GOOGLE_API_KEY",
+        "key_present": bool(GEMINI_KEY),
+        "model": MODELS["gemini"],
+        "model_from_env": bool(os.environ.get("GEMINI_MODEL")),
+        "auth_ok": None,
+        "model_available": None,
+        "responds": None,
+        "http_status": None,
+        "latency_ms": None,
+        "error": None,
+        "available_flash_models": [],
+        "last_model_used": LAST_MODEL_USED,
+    }
+    if not GEMINI_KEY:
+        info["error"] = "missing_key"
+        return info
+
+    if probe and _PROBE_CACHE["payload"] and (time.time() - _PROBE_CACHE["at"]) < PROBE_TTL_SECONDS:
+        cached = dict(_PROBE_CACHE["payload"])
+        cached["cached"] = True
+        return cached
+
+    started = time.monotonic()
+    try:
+        with httpx.Client(timeout=AI_TIMEOUT) as client:
+            listed = client.get(
+                "https://generativelanguage.googleapis.com/v1beta/models",
+                headers={"x-goog-api-key": GEMINI_KEY},
+                params={"pageSize": 200},
+            )
+        info["http_status"] = listed.status_code
+        if listed.status_code == 200:
+            names = [m.get("name", "").split("/")[-1]
+                     for m in (listed.json().get("models") or [])]
+            info["auth_ok"] = True
+            info["available_flash_models"] = sorted(n for n in names if "flash" in n)[:15]
+            info["model_available"] = MODELS["gemini"] in names
+        else:
+            info["auth_ok"] = listed.status_code not in (400, 401, 403)
+            info["error"] = _error_reason(listed.status_code)
+            info["latency_ms"] = int((time.monotonic() - started) * 1000)
+            _PROBE_CACHE.update({"at": time.time(), "payload": dict(info)})
+            return info
+    except Exception as exc:
+        info["error"] = "network_error"
+        info["detail"] = _scrub(type(exc).__name__)
+        info["latency_ms"] = int((time.monotonic() - started) * 1000)
+        return info
+
+    if probe and info["auth_ok"]:
+        try:
+            reply = _gemini(GEMINI_KEY, MODELS["gemini"],
+                            "You are a health probe.",
+                            "Reply with the single word OK.", False)
+            info["responds"] = bool((reply or "").strip())
+            info["last_model_used"] = LAST_MODEL_USED
+        except ProviderError as exc:
+            info["responds"] = False
+            info["http_status"] = exc.status_code
+            info["error"] = _error_reason(exc.status_code)
+        except Exception as exc:
+            info["responds"] = False
+            info["error"] = "probe_failed"
+            info["detail"] = _scrub(type(exc).__name__)
+
+    info["latency_ms"] = int((time.monotonic() - started) * 1000)
+    _PROBE_CACHE.update({"at": time.time(), "payload": dict(info)})
+    return info
+
+
+def llm_health(probe=True):
+    """Aggregate AI status for the backend health endpoint."""
+    gemini = gemini_health(probe=probe)
+    providers = configured_providers()
+    return {
+        "ai_available": llm_available(),
+        "providers": providers,
+        "provider_count": len(providers),
+        "gemini": gemini,
+        "recent_errors": LAST_ERRORS[-3:],
+        "note": "Status only: credentials are never included in this response.",
+    }
 
 
 def parse_resume(text, lang='en'):
