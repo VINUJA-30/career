@@ -40,7 +40,6 @@ export default function InterviewSession() {
     setLoading(true);
     setFeedback(null);
     setAnswer('');
-    setSelectedOption(null); // Reset selection
     setTerminalOutput('');
     try {
       const res = await apiClient.get(`/api/interview/question?session_id=${sessionId}`);
@@ -51,8 +50,6 @@ export default function InterviewSession() {
     }
     setLoading(false);
   };
-
-  const [selectedOption, setSelectedOption] = useState(null);
 
   const handleTestCode = async () => {
     setLoading(true);
@@ -68,8 +65,10 @@ export default function InterviewSession() {
     setLoading(false);
   };
 
-  const handleSubmit = async (directOption = null) => {
-    const finalAnswer = directOption || selectedOption || answer;
+  // Technical and HR rounds only: answers are evaluated by the AI interviewer.
+  // Multiple-choice quizzes never reach this component (see /rounds/quiz).
+  const handleSubmit = async () => {
+    const finalAnswer = answer;
     if (!finalAnswer) return;
     setLoading(true);
     
@@ -104,39 +103,6 @@ export default function InterviewSession() {
     setIsFinishing(false);
   };
 
-  const renderQuizOptions = () => {
-    const lines = question.question.split('\n');
-    const options = lines.filter(l => l.match(/^[A-D][\)\:]/));
-    return (
-      <div className="grid grid-cols-2 gap-4 mt-4">
-        {options.map(opt => (
-          <button 
-            key={opt} 
-            className="glass-card flex items-center p-4 hover-scale"
-            style={{ 
-              textAlign: 'left', 
-              background: selectedOption === opt[0] ? 'rgba(79, 70, 229, 0.2)' : 'rgba(255,255,255,0.03)', 
-              border: selectedOption === opt[0] ? '1px solid var(--primary)' : '1px solid var(--surface-border)' 
-            }}
-            onClick={() => setSelectedOption(opt[0])}
-          >
-            <b style={{ marginRight: '1rem', color: 'var(--primary)' }}>{opt[0]}</b>
-            <span>{opt.substring(2)}</span>
-          </button>
-        ))}
-        <div style={{ gridColumn: 'span 2', marginTop: '1rem' }}>
-           <button 
-             onClick={() => handleSubmit()} 
-             disabled={!selectedOption || loading}
-             style={{ background: selectedOption ? 'var(--primary)' : 'rgba(255,255,255,0.05)' }}
-           >
-             {loading ? t('analyzing') : t('submit_continue')}
-           </button>
-        </div>
-      </div>
-    );
-  };
-
   if (loading && !question) return <div className="container text-center mt-4"><h3>{t('analyzing')}</h3></div>;
 
   return (
@@ -169,20 +135,14 @@ export default function InterviewSession() {
                 <span style={{ fontSize: '0.9rem', color: 'var(--primary)', fontWeight: 600 }}>{t('question')} {question?.question_number} / 10</span>
               </div>
               <p style={{ fontSize: '1.2rem', lineHeight: '1.6', whiteSpace: 'pre-wrap' }}>
-                {question?.interview_type === 'Quiz' 
-                  ? question.question.split('\n').filter(l => !l.match(/^[A-D][\)\:]/)).join('\n')
-                  : question?.question
-                }
+                {question?.question}
               </p>
             </div>
 
             {/* Answer Area */}
             {!feedback && (
               <div className="glass-card">
-                {question?.interview_type === 'Quiz' ? (
-                  renderQuizOptions()
-                ) : (
-                  <>
+                <>
                     {question?.type === 'code' && (
                       <div className="flex justify-between mb-4">
                         <select value={codeLang} onChange={e => setCodeLang(e.target.value)} style={{ width: 'auto', margin: 0 }}>
@@ -213,8 +173,7 @@ export default function InterviewSession() {
                     <button onClick={() => handleSubmit()} disabled={loading} style={{ height: '52px', fontSize: '1.05rem', fontWeight: 600 }}>
                       {loading ? t('analyzing') : t('submit_continue')}
                     </button>
-                  </>
-                )}
+                </>
               </div>
             )}
 
