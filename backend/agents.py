@@ -1,102 +1,122 @@
-import os
-import json
-from openai import OpenAI
-import google.generativeai as genai
-from groq import Groq
+"""AI helper layer for Career Connect.
 
-# Status flags and clients
+Provider calls use plain HTTPS (httpx) rather than provider SDKs, so the
+container stays small and every helper keeps working when no API key is
+configured: each one falls back to deterministic, data-driven logic.
+"""
+
+import json
+import os
+
+import httpx
+
 OPENAI_KEY = os.environ.get("OPENAI_API_KEY")
 GEMINI_KEY = os.environ.get("GOOGLE_API_KEY")
 GROQ_KEY = os.environ.get("GROQ_API_KEY")
 
-# Initialize Clients
-groq_client = Groq(api_key=GROQ_KEY) if GROQ_KEY and "your_" not in GROQ_KEY else None
-openai_client = OpenAI(api_key=OPENAI_KEY) if OPENAI_KEY and "your_" not in OPENAI_KEY else None
+MODELS = {
+    "groq": os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile"),
+    "openai": os.environ.get("OPENAI_MODEL", "gpt-4o-mini"),
+    "gemini": os.environ.get("GEMINI_MODEL", "gemini-1.5-flash"),
+}
+AI_TIMEOUT = float(os.environ.get("AI_TIMEOUT_SECONDS", "12"))
 
-if GEMINI_KEY and "your_" not in GEMINI_KEY:
-    try:
-        genai.configure(api_key=GEMINI_KEY)
-        gemini_model = genai.GenerativeModel('gemini-1.5-flash')
-    except:
-        gemini_model = None
-else:
-    gemini_model = None
+
+def _usable(value):
+    return value if value and "your_" not in value else None
+
+
+GROQ_KEY = _usable(GROQ_KEY)
+OPENAI_KEY = _usable(OPENAI_KEY)
+GEMINI_KEY = _usable(GEMINI_KEY)
+
 
 def llm_available():
-    """True when at least one configured provider client is ready.
+    """True when at least one provider key is configured.
 
-    The app degrades gracefully: without any API key the deterministic,
-    database-backed logic is used and the UI labels it as local mode.
+    Without a key the app still works: every helper has a deterministic
+    fallback and the UI labels the mode as local.
     """
-    return bool(groq_client or gemini_model or openai_client)
+    return bool(GROQ_KEY or GEMINI_KEY or OPENAI_KEY)
+
+
+def _post_json(url, headers, payload):
+    with httpx.Client(timeout=AI_TIMEOUT) as client:
+        response = client.post(url, headers=headers, json=payload)
+        response.raise_for_status()
+        return response.json()
+
+
+def _openai_style(url, key, model, system, prompt, is_json):
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": 0.4,
+    }
+    if is_json:
+        payload["response_format"] = {"type": "json_object"}
+    data = _post_json(url, {"Authorization": "Bearer " + key}, payload)
+    return data["choices"][0]["message"]["content"]
+
+
+def _gemini(key, model, system, prompt, is_json):
+    url = ("https://generativelanguage.googleapis.com/v1beta/models/"
+           + model + ":generateContent?key=" + key)
+    payload = {
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+    }
+    if is_json:
+        payload["generationConfig"] = {"responseMimeType": "application/json"}
+    data = _post_json(url, {}, payload)
+    return data["candidates"][0]["content"]["parts"][0]["text"]
+
+
+def _parse_json(text):
+    cleaned = (text or "").replace("```json", "").replace("```", "").strip()
+    return json.loads(cleaned)
 
 
 def unified_query(prompt, system_instruction, is_json=False, lang='en'):
+    """Try Groq -> Gemini -> OpenAI and return None when no provider answers.
+
+    Returning None is the documented contract: callers fall back to local logic,
+    so a missing key or an exhausted quota never breaks the application.
     """
-    Tries Groq -> Gemini -> OpenAI -> Mock logic.
-    """
-    lang_instruction = f"\nCRITICAL: Your entire output (including feedback and questions) MUST be strictly in the language: {lang}."
+    if not llm_available():
+        return None
+
+    system = system_instruction + (
+        "\nCRITICAL: Your entire output (including feedback and questions) MUST "
+        "be strictly in the language: " + str(lang) + "."
+    )
     if is_json:
-        system_instruction += "\nIMPORTANT: Your output must be in valid JSON format."
-    
-    system_instruction += lang_instruction
-    
-    full_prompt = f"{system_instruction}\n\nTask: {prompt}\nReply strictly in language code: {lang}"
-    if is_json:
-        full_prompt += "\nRespond only with a raw JSON object."
+        system += "\nIMPORTANT: Your output must be in valid JSON format."
 
-    # 1. Try Groq (PRIORITY #1 - Optimized for speed)
-    if groq_client:
+    attempts = []
+    if GROQ_KEY:
+        attempts.append(("groq", lambda: _openai_style(
+            "https://api.groq.com/openai/v1/chat/completions", GROQ_KEY,
+            MODELS["groq"], system, prompt, is_json)))
+    if GEMINI_KEY:
+        attempts.append(("gemini", lambda: _gemini(
+            GEMINI_KEY, MODELS["gemini"], system, prompt, is_json)))
+    if OPENAI_KEY:
+        attempts.append(("openai", lambda: _openai_style(
+            "https://api.openai.com/v1/chat/completions", OPENAI_KEY,
+            MODELS["openai"], system, prompt, is_json)))
+
+    for name, call in attempts:
         try:
-            print(f"--- AI Engine: Attempting Groq (Llama-3.3) ---")
-            response = groq_client.chat.completions.create(
-                model="llama-3.3-70b-versatile",
-                messages=[
-                    {"role": "system", "content": system_instruction},
-                    {"role": "user", "content": prompt}
-                ],
-                response_format={"type": "json_object"} if is_json else None,
-                timeout=10
-            )
-            content = response.choices[0].message.content
-            return json.loads(content) if is_json else content
-        except Exception as e:
-            print(f"--- AI Engine: Groq Failed ({e}) ---")
-
-    # 2. Try Gemini
-    if gemini_model:
-        try:
-            print(f"--- AI Engine: Attempting Gemini (1.5 Flash) ---")
-            response = gemini_model.generate_content(full_prompt)
-            content = response.text
-            if is_json:
-                content = content.replace('```json', '').replace('```', '').strip()
-                return json.loads(content)
-            return content
-        except Exception as e:
-            print(f"--- AI Engine: Gemini Failed ({e}) ---")
-
-    # 3. Try OpenAI
-    if openai_client:
-        try:
-            print(f"--- AI Engine: Attempting OpenAI (GPT-3.5) ---")
-            messages = [
-                {"role": "system", "content": system_instruction},
-                {"role": "user", "content": prompt}
-            ]
-            kwargs = {"model": "gpt-3.5-turbo", "messages": messages, "timeout": 8}
-            if is_json:
-                kwargs["response_format"] = {"type": "json_object"}
-            
-            response = openai_client.chat.completions.create(**kwargs)
-            content = response.choices[0].message.content
-            return json.loads(content) if is_json else content
-        except Exception as e:
-            print(f"--- AI Engine: OpenAI Failed ({e}) ---")
-
-    # 4. Fallback to Mock
-    print(f"--- AI Engine: Falling back to Local Mock Logic ---")
+            content = call()
+            return _parse_json(content) if is_json else content
+        except Exception as exc:
+            print("--- AI Engine: %s failed (%s) ---" % (name, type(exc).__name__))
     return None
+
 
 def parse_resume(text, lang='en'):
     system = (
