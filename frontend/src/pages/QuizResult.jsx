@@ -95,9 +95,11 @@ export default function QuizResult() {
                   <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>No weak topic in this quiz.</p>
                 ) : (
                   <ul style={{ paddingLeft: '1rem', fontSize: '0.85rem' }}>
-                    {(result.weak_topics || []).map((w) => (
-                      <li key={w.topic}>{w.topic} — {w.accuracy_pct}%</li>
-                    ))}
+                    {(result.weak_topics || []).map((w, i) => {
+                      const label = typeof w === 'string' ? w : w.topic;
+                      const pct = typeof w === 'string' ? null : w.accuracy_pct;
+                      return <li key={`${label}-${i}`}>{label}{pct === null || pct === undefined ? '' : ` — ${pct}%`}</li>;
+                    })}
                   </ul>
                 )}
               </div>
