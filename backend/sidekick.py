@@ -285,6 +285,36 @@ def parse_difficulty_preference(text):
     return None
 
 
+def _detect_answer_slot(text, pending=None):
+    """Return the profile field a short chat answer most plausibly fills.
+
+    Asking before assuming means an answer is attributed to the field it
+    actually matches instead of blindly to the question asked last: "fresher"
+    fills experience_level even when the pending question was about the role.
+    """
+    t = _normalise(text)
+    if not t:
+        return None
+    if any(w in t for w in ['prepare for', 'preparing for', 'i want to become', 'my goal is',
+                            'i want to prepare', 'goal']):
+        return 'career_goal'
+    if parse_experience(text):
+        return 'experience_level'
+    if parse_minutes(text):
+        return 'weekly_minutes'
+    if parse_learning_style(text) and any(
+            w in t for w in ['video', 'watch', 'visual', 'practice', 'hands on', 'coding',
+                             'reading', 'read', 'notes', 'theory', 'mixed', 'both', 'prefer', 'learn']):
+        return 'learning_style'
+    if derive_target_role(text) and any(
+            w in t for w in ['developer', 'engineer', 'analyst', 'scientist', 'tester',
+                             'manager', 'designer', 'consultant', 'intern']):
+        return 'target_role'
+    if parse_subjects(text):
+        return 'focus_subjects'
+    return None
+
+
 def derive_target_role(goal_text):
     t = _normalise(goal_text)
     if not t:
