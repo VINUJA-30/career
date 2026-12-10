@@ -675,20 +675,23 @@ def record_topic_performance(user_id, problem, result):
     """Feed the coding verdict into the shared topic-performance table."""
     total = max(result['total'], 1)
     accuracy = round(100.0 * result['passed'] / total, 2)
+    # Shared topic-performance table: same columns the quiz engine uses so the
+    # Sidekick reads one source of truth for weakness detection.
     row = TopicPerformance.query.filter_by(
         user_id=user_id, subject='Coding', topic=problem['topic']
     ).first()
     if row is None:
         row = TopicPerformance(user_id=user_id, subject='Coding', topic=problem['topic'],
-                               attempts=0, correct=0, total_questions=0, accuracy_pct=0.0,
-                               difficulty=problem['difficulty'].lower())
+                               questions_answered=0, correct_answers=0, attempts=0,
+                               accuracy=0.0)
         db.session.add(row)
+    row.questions_answered = (row.questions_answered or 0) + total
+    row.correct_answers = (row.correct_answers or 0) + result['passed']
     row.attempts = (row.attempts or 0) + 1
-    row.total_questions = (row.total_questions or 0) + total
-    row.correct = (row.correct or 0) + result['passed']
-    row.accuracy_pct = round(100.0 * row.correct / max(row.total_questions, 1), 2)
-    row.difficulty = problem['difficulty'].lower()
+    row.accuracy = round(100.0 * row.correct_answers / max(row.questions_answered, 1), 2)
+    row.last_difficulty = problem['difficulty'].lower()
     row.last_attempt_at = datetime.utcnow()
+    row.updated_at = datetime.utcnow()
     db.session.commit()
     return {'subject': 'Coding', 'topic': problem['topic'], 'accuracy': accuracy}
 
