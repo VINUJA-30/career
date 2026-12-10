@@ -79,7 +79,12 @@ def login():
         return jsonify({"message": "Login successful", "access_token": access_token, "user_id": user.id, "name": user.name})
     return jsonify({"message": "Invalid credentials"}), 401
 
-import PyPDF2
+try:  # pypdf is the maintained successor of PyPDF2
+    import pypdf as PdfLib
+    _PDF_LIB_NAME = 'pypdf'
+except ImportError:  # pragma: no cover - fallback for older environments
+    import PyPDF2 as PdfLib
+    _PDF_LIB_NAME = 'PyPDF2'
 
 # 2. Resume Upload
 @app.route('/api/resume/upload', methods=['POST'])
@@ -92,7 +97,7 @@ def upload_resume():
     
     text = ""
     try:
-        reader = PyPDF2.PdfReader(file)
+        reader = PdfLib.PdfReader(file)
         for page in reader.pages:
             text += page.extract_text() + "\n"
     except Exception as e:
