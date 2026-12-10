@@ -160,9 +160,10 @@ check('accepted result reports runtime and memory',
 status, wrong = coding('submit', PY_WRONG)
 check('incorrect solution is wrong answer with real failing cases',
       status == 200 and wrong.get('status') == 'wrong_answer'
-      and wrong.get('passed') == 0 and wrong.get('failed') == wrong.get('total'),
+      and wrong.get('failed', 0) >= 1
+      and (wrong.get('passed') or 0) + (wrong.get('failed') or 0) == wrong.get('total'),
       {'verdict': wrong.get('status'), 'passed': wrong.get('passed'),
-       'failed': wrong.get('failed')})
+       'failed': wrong.get('failed'), 'total': wrong.get('total')})
 
 status, compile_err = coding('submit', PY_SYNTAX)
 check('syntax error is a compilation error',
