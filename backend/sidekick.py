@@ -111,7 +111,12 @@ def _loads(value, default):
 
 def set_memory(user_id, memory_type, key, content, topic=None, source=None,
                confidence=0.5, evidence=1):
-    """Insert or update one memory. Never creates duplicates for the same key."""
+    """Insert or update one memory. Never creates duplicates for the same key.
+
+    Empty values are ignored so a failed parse can never write a null memory.
+    """
+    if content is None or (isinstance(content, str) and not content.strip()):
+        return None, False
     row = SidekickMemory.query.filter_by(user_id=user_id, memory_type=memory_type, key=key).first()
     if row:
         changed = (row.content != content) or (row.topic != (topic or row.topic))
@@ -381,8 +386,11 @@ def save_profile_field(user_id, field, value, source='chat'):
         set_memory(user_id, 'profile', 'experience_level', level, source=source, confidence=0.9)
         return level
     if field == 'target_role':
-        set_memory(user_id, 'profile', 'target_role', value.strip(), source=source, confidence=0.9)
-        return value
+        role = value.strip() if isinstance(value, str) else value
+        if not role:
+            return None
+        set_memory(user_id, 'profile', 'target_role', role, source=source, confidence=0.9)
+        return role
     if field == 'difficulty_preference':
         pref = value if value in DIFFICULTY_LEVEL else parse_difficulty_preference(value)
         if pref:
@@ -2009,15 +2017,18 @@ def handle_chat(user_id, message, session_id=None, lang='en'):
             recommendation = current_recommendation(user_id)
         elif pending:
             intent = 'profile_answer'
-            field = pending
+            # Ask-before-assume: an answer is attributed to the field it actually
+            # matches, not blindly to the question that happened to be pending.
+            detected = _detect_answer_slot(text, pending)
+            field = detected or pending
             before = profile_before.get(field)
             parsed_ok = True
             if field == 'career_goal':
                 saved = save_profile_field(user_id, 'career_goal', text, source='chat')
-                if not knowledge.find_subject(text):
-                    saved = save_profile_field(user_id, 'career_goal', text, source='chat')
+                parsed_ok = bool(saved)
             elif field == 'target_role':
                 saved = save_profile_field(user_id, 'target_role', text, source='chat')
+                parsed_ok = bool(saved)
             elif field == 'experience_level':
                 saved = save_profile_field(user_id, 'experience_level', text, source='chat')
                 parsed_ok = bool(saved)
