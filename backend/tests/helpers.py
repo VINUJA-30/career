@@ -59,7 +59,7 @@ def quiz_questions(quiz_id):
             'difficulty': row.difficulty,
             'correct_index': row.correct_index,
             'options': json.loads(row.options),
-            'question': row.question,
+            'question': row.question_text,
         } for row in rows]
 
 
