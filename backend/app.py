@@ -1,5 +1,5 @@
 import os
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 from dotenv import load_dotenv
 from flask_jwt_extended import JWTManager, create_access_token, jwt_required, get_jwt_identity
@@ -10,7 +10,11 @@ import json
 
 load_dotenv()
 
-app = Flask(__name__)
+import sidekick
+
+FRONTEND_DIST = os.environ.get('FRONTEND_DIST') or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'frontend', 'dist')
+app = Flask(__name__, static_folder=FRONTEND_DIST, static_url_path='')
 
 # Production CORS
 allowed_origin = os.environ.get('ALLOWED_ORIGIN', '*')
@@ -28,6 +32,11 @@ db.init_app(app)
 
 with app.app_context():
     db.create_all()
+
+# Sidekick (Vlinder Track 2): memory, plans, adaptive quizzes, sessions
+from sidekick_api import bp as sidekick_bp  # noqa: E402  (needs db/models ready)
+
+app.register_blueprint(sidekick_bp)
 
 @app.route('/health', methods=['GET'])
 def health_check():
@@ -135,15 +144,27 @@ def start_interview():
 def get_question():
     session_id = request.args.get('session_id')
     session = InterviewSession.query.get(session_id)
-    if not session:
+    if not session or str(session.user_id) != str(get_jwt_identity()):
         return jsonify({"message": "Session not found"}), 404
-        
+
+    # Adaptive focus: previous weak topics steer the interviewer's questions
+    focus_topics = sidekick.interview_focus_topics(int(session.user_id), limit=3)
+
     # Get user skills if resume mode
     skills = []
     if session.interview_mode == 'resume':
         resume = ResumeData.query.filter_by(user_id=session.user_id).first()
         skills = json.loads(resume.skills) if resume and resume.skills else ["General IT"]
-    
+
+    for item in focus_topics:
+        if isinstance(item, dict):
+            topic = item.get('topic') or item.get('name')
+            subject = item.get('subject')
+            if topic:
+                skills.append("%s (%s) - weak area from previous attempts" % (topic, subject or 'practice'))
+        elif item:
+            skills.append(str(item))
+
     # Get previous questions
     logs = QuestionLog.query.filter_by(session_id=session_id).all()
     prev_questions = [l.question_text for l in logs]
@@ -176,7 +197,9 @@ def submit_answer():
     response_time = data.get('response_time', 0)
     
     session = InterviewSession.query.get(session_id)
-    
+    if not session or str(session.user_id) != str(get_jwt_identity()):
+        return jsonify({"message": "Session not found"}), 404
+
     try:
         eval_result = evaluate_answer(question, answer, session.interview_type, session.language_preference)
         
@@ -228,7 +251,9 @@ def complete_interview():
     data = request.json
     session_id = data.get('session_id')
     session = InterviewSession.query.get(session_id)
-    
+    if not session or str(session.user_id) != str(get_jwt_identity()):
+        return jsonify({"message": "Session not found"}), 404
+
     logs = QuestionLog.query.filter_by(session_id=session_id).all()
     qa_pairs = [{"question": l.question_text, "answer": l.user_answer, "score": l.evaluation_score} for l in logs]
     
@@ -295,7 +320,7 @@ def get_history():
 @jwt_required()
 def get_report(session_id):
     session = InterviewSession.query.get(session_id)
-    if not session:
+    if not session or str(session.user_id) != str(get_jwt_identity()):
         return jsonify({"message": "Report not found"}), 404
         
     logs = QuestionLog.query.filter_by(session_id=session_id).all()
@@ -319,5 +344,23 @@ def get_report(session_id):
         } for l in logs]
     })
 
+@app.route('/', defaults={'path': ''})
+@app.route('/<path:path>')
+def serve_frontend(path):
+    """Serve the built React app so one container hosts UI + API."""
+    if path.startswith('api/') or path == 'health':
+        return jsonify({"message": "Not found"}), 404
+    root = app.static_folder or ''
+    if path and os.path.isfile(os.path.join(root, path)):
+        return send_from_directory(root, path)
+    index = os.path.join(root, 'index.html')
+    if os.path.isfile(index):
+        return send_from_directory(root, 'index.html')
+    return jsonify({
+        "message": "Career Connect API is running. Build the frontend to serve the UI.",
+        "health": "/health",
+    })
+
+
 if __name__ == '__main__':
-    app.run(debug=True, port=5000)
+    app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)), debug=False)
