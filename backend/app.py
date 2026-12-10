@@ -142,6 +142,16 @@ import time
 def start_interview():
     data = request.json
     user_id = get_jwt_identity()
+
+    # The Quiz round is an objective MCQ assessment. It must never be created as
+    # an interview session, because interview sessions are scored per answer by
+    # the AI evaluator (explanation-length feedback), which is wrong for MCQs.
+    if (data.get('type') or '').strip().lower() == 'quiz':
+        return jsonify({
+            "message": "The Quiz round is an objective MCQ assessment and is not run by the interview engine.",
+            "use": "/api/rounds/quiz/start"
+        }), 400
+
     session = InterviewSession(
         user_id=user_id,
         interview_type=data.get('type'),
@@ -214,6 +224,15 @@ def submit_answer():
     session = InterviewSession.query.get(session_id)
     if not session or str(session.user_id) != str(get_jwt_identity()):
         return jsonify({"message": "Session not found"}), 404
+
+    # Guard: quiz answers are graded objectively when the whole quiz is submitted.
+    # Per-answer AI evaluation (and its explanation-length feedback) is only valid
+    # for the Technical and HR rounds.
+    if (session.interview_type or '').strip().lower() == 'quiz':
+        return jsonify({
+            "message": "Quiz answers are graded objectively when the quiz is submitted, not per answer.",
+            "use": "/api/rounds/quiz/<id>/submit"
+        }), 400
 
     try:
         eval_result = evaluate_answer(question, answer, session.interview_type, session.language_preference)
