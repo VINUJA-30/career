@@ -575,8 +575,13 @@ def judge(problem, language, code, mode='submit', custom_input=None):
         )
 
     if mode == 'run':
-        cases = [{'stdin': custom_input if custom_input is not None else problem['tests'][0]['stdin'],
-                  'expected': None, 'hidden': False, 'label': 'custom input' if custom_input is not None else 'sample 1'}]
+        if custom_input is not None:
+            cases = [{'stdin': custom_input, 'expected': None,
+                      'hidden': False, 'label': 'custom input'}]
+        else:
+            sample = problem['tests'][0]
+            cases = [{'stdin': sample['stdin'], 'expected': sample['expected'],
+                      'hidden': False, 'label': 'sample 1'}]
     else:
         cases = problem['tests']
 
@@ -630,8 +635,12 @@ def judge(problem, language, code, mode='submit', custom_input=None):
             results.append(entry)
 
     total = len(cases)
-    if status == 'accepted' and passed != total:
+    comparable = sum(1 for case in cases if case.get('expected') is not None)
+    if status == 'accepted' and comparable and passed != total:
         status = 'wrong_answer'
+    elif status == 'accepted' and not comparable:
+        # Custom input runs have nothing to compare against: report what happened.
+        status = 'ran'
     return {
         'status': status,
         'total': total,
@@ -660,7 +669,7 @@ def record_submission(user_id, problem, language, code, result, mode='submit'):
         tests_failed=result['failed'],
         runtime_ms=result['runtime_ms'],
         memory_kb=result['memory_kb'],
-        detail_json=json.dumps({
+        detail=json.dumps({
             'cases': result['cases'],
             'compile_output': result.get('compile_output'),
         })[:20000],
