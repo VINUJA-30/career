@@ -236,10 +236,9 @@ def quiz_submit(quiz_id):
     except ValueError as exc:
         return fail(str(exc))
 
-    answered = sum(1 for value in answers.values() if value is not None and value != '')
     row = Quiz.query.filter_by(id=quiz_id, user_id=uid).first()
     if row is not None:
-        row.unanswered_count = max(0, (row.question_count or 0) - answered)
+        row.unanswered_count = result.get('unanswered_count', 0)
         row.marked_count = _int(data.get('marked_count'), 0, 0, 100)
         row.auto_submitted = bool(data.get('auto_submitted'))
         db.session.commit()
