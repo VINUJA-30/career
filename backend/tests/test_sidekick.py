@@ -69,7 +69,7 @@ def test_chat_asks_follow_up_questions_and_persists_memory(client):
     headers = register(client)
     session = client.post('/api/sidekick/session', headers=headers)
     assert session.status_code in (200, 201), session.get_data(as_text=True)
-    assert session.get_json()['session_number'] == 1
+    assert session.get_json()['session']['session_number'] == 1
 
     first = chat(client, headers, 'I want to prepare for a Python developer interview.')
     assert first['intent'] == 'profile_answer'
@@ -100,7 +100,7 @@ def test_chat_asks_follow_up_questions_and_persists_memory(client):
     assert profile['profile']['career_goal']
 
     # A new session retrieves the stored context instead of starting over.
-    reopened = client.post('/api/sidekick/session', headers=headers).get_json()
+    reopened = client.post('/api/sidekick/session', headers=headers).get_json()['session']
     assert reopened['session_number'] == 2
     assert reopened['snapshot']['profile']['experience_level'] == 'beginner'
     assert reopened['snapshot']['profile']['career_goal']
@@ -118,7 +118,7 @@ def test_profile_can_be_corrected_and_memory_is_not_duplicated(client):
                         json={'experience_level': '1-3 years', 'weekly_minutes': 300})
     assert update.status_code == 200, update.get_data(as_text=True)
     profile = client.get('/api/sidekick/profile', headers=headers).get_json()['profile']
-    assert profile['experience_level'] == 'experienced'
+    assert profile['experience_level'] == 'intermediate'
     assert profile['weekly_minutes'] == 300
 
     goal_rows = [row for row in client.get('/api/sidekick/profile', headers=headers)
@@ -289,19 +289,19 @@ def test_session_comparison_shows_learning_between_sessions(client):
     submit_quiz(client, headers, quiz['id'], wrong_topics={weak_topic})
 
     # Session 2 starts after the quiz, so its snapshot already knows the weakness.
-    second = client.post('/api/sidekick/session', headers=headers).get_json()
+    second = client.post('/api/sidekick/session', headers=headers).get_json()['session']
     assert second['session_number'] == 2
     assert second['snapshot']['weak_topics'], 'session 2 must open with the learned weak area'
     assert second['snapshot']['weak_topics'][0]['topic'] == weak_topic
 
     sessions = client.get('/api/sidekick/sessions', headers=headers).get_json()
-    entries = sessions['sessions'] if isinstance(sessions, dict) else sessions
+    entries = sessions['sessions']
     assert len(entries) >= 2
-    first_session = entries[0]
-    assert first_session['session_number'] == 1
-    comparison = sessions.get('comparison') if isinstance(sessions, dict) else None
-    if comparison:
-        assert comparison['sessions'], 'comparison view must list session rows'
+    assert entries[0]['session_number'] == 1
+    assert entries[0]['weak_areas_start'] == [], 'session 1 started without knowing any weakness'
+    assert entries[0]['goal_at_start'] is None
+    assert sessions['total_quiz_attempts'] == 1
+    assert sessions['memory_count'] > 0
 
     # A brand-new session answers using the accumulated history.
     turn = chat(client, headers, 'What should I do next?', session_id=second['id'])
