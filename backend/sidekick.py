@@ -635,7 +635,7 @@ def _ai_questions(subject, topics, difficulty, count):
             'options': [str(o) for o in options],
             'answer': answer,
             'explanation': (item.get('explanation') or '').strip() or 'Review the underlying concept.',
-            'marks': DIFFICULTY_MARKS.get(diff, 1),
+            'marks': 1,
             'generated': True,
         })
     return valid
@@ -761,7 +761,7 @@ def generate_quiz(user_id, subject, question_count=10, difficulty=None, topics=N
             options=json.dumps(question['options']), correct_index=question['answer'],
             explanation=question['explanation'], topic=question['topic'],
             difficulty=question['difficulty'],
-            marks=question.get('marks') or DIFFICULTY_MARKS.get(question['difficulty'], 1),
+            marks=1,
         ))
 
     db.session.commit()
