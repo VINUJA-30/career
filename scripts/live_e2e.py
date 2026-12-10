@@ -30,7 +30,11 @@ def call(method, path, body=None, token=None):
         with urllib.request.urlopen(request, timeout=45) as response:
             return response.status, json.loads(response.read().decode() or '{}')
     except urllib.error.HTTPError as error:
-        return error.code, json.loads(error.read().decode() or '{}')
+        raw = error.read().decode(errors='replace')
+        try:
+            return error.code, json.loads(raw or '{}')
+        except ValueError:
+            return error.code, {'_raw': raw[:400]}
 
 
 def check(label, condition, detail=''):
