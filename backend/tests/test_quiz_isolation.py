@@ -94,3 +94,37 @@ def test_rounds_quiz_flow_scores_objectively_without_ai_feedback(client):
     assert result['max_score'] == total, result
     assert result['unanswered_count'] == total, result
     assert 'Mock Mode' not in str(result)
+
+
+def test_eight_correct_of_ten_scores_exactly_eight_marks():
+    """8 correct + 2 incorrect must be exactly 8/10 marks and 80% accuracy."""
+    from assessment import format_marks, grade
+
+    questions = [
+        {
+            'id': index + 1,
+            'question_text': 'Question %d' % (index + 1),
+            'options': ['a', 'b', 'c', 'd'],
+            'correct_index': index % 4,
+            'topic': 'Functions' if index < 4 else 'Loops',
+            'difficulty': 'beginner',
+            'explanation': 'because',
+        }
+        for index in range(10)
+    ]
+    answers = {str(question['id']): question['correct_index'] for question in questions[:8]}
+    answers[str(questions[8]['id'])] = (questions[8]['correct_index'] + 1) % 4
+    answers[str(questions[9]['id'])] = (questions[9]['correct_index'] + 2) % 4
+
+    result = grade(questions, answers)
+
+    assert result['score'] == 8, result
+    assert result['max_score'] == 10, result
+    assert result['correct_count'] == 8, result
+    assert result['incorrect_count'] == 2, result
+    assert result['unanswered_count'] == 0, result
+    assert result['accuracy'] == 0.8, result
+    assert result['accuracy_pct'] == 80.0, result
+    assert format_marks(result) == '8/10', result
+    assert result['evaluation'] == 'objective_mcq', result
+    assert 'Mock Mode' not in str(result)
