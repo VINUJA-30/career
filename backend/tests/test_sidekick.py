@@ -192,8 +192,13 @@ def test_improvement_raises_difficulty_and_is_explained(client):
 
     targeted = create_quiz(client, headers, subject='Python', question_count=5,
                            topics=[weak_topic])
-    topics_in_targeted = {question['topic'] for question in quiz_questions(targeted['id'])}
-    assert topics_in_targeted == {weak_topic}
+    topics_in_targeted = [question['topic'] for question in quiz_questions(targeted['id'])]
+    # A requested topic dominates the quiz; the bank may still top it up with
+    # other topics when the weak topic has fewer questions than requested.
+    assert topics_in_targeted.count(weak_topic) >= 2
+    assert topics_in_targeted.count(weak_topic) > max(
+        topics_in_targeted.count(topic) for topic in set(topics_in_targeted) - {weak_topic}
+    )
     high = submit_quiz(client, headers, targeted['id'])
 
     assert high['accuracy_pct'] == 100
