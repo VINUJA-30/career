@@ -323,6 +323,38 @@ class CodingSubmission(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
+class RoundQuestion(db.Model):
+    """One asked question inside a technical (round 3) or HR (round 4) interview.
+
+    Stored separately from QuestionLog because these rounds need per-question
+    rubric dimensions, follow-up linkage and the improved answer, none of which
+    the legacy log models.
+    """
+    __tablename__ = 'round_question'
+    id = db.Column(db.Integer, primary_key=True)
+    session_id = db.Column(db.Integer, db.ForeignKey('interview_session.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    round_type = db.Column(db.String(20), nullable=False)  # technical / hr
+    order_index = db.Column(db.Integer, default=0)
+    question_key = db.Column(db.String(120), nullable=True)
+    question_text = db.Column(db.Text, nullable=False)
+    topic = db.Column(db.String(120), nullable=True)
+    category = db.Column(db.String(120), nullable=True)
+    difficulty = db.Column(db.String(30), nullable=True)
+    source = db.Column(db.String(30), default='general')  # general / resume
+    is_follow_up = db.Column(db.Boolean, default=False)
+    answer_text = db.Column(db.Text, nullable=True)
+    score = db.Column(db.Float, nullable=True)
+    max_score = db.Column(db.Float, default=10)
+    rubric_json = db.Column(db.Text, nullable=True)
+    matched_points = db.Column(db.Text, nullable=True)  # JSON list
+    missing_points = db.Column(db.Text, nullable=True)  # JSON list
+    improved_answer = db.Column(db.Text, nullable=True)
+    feedback = db.Column(db.Text, nullable=True)
+    answered_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
 class SidekickMessage(db.Model):
     __tablename__ = 'sidekick_message'
     id = db.Column(db.Integer, primary_key=True)
