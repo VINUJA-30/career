@@ -7,6 +7,7 @@ return the service payload, which keeps the adaptive logic in one tested place.
 """
 
 import logging
+import os
 import time
 from collections import defaultdict, deque
 
@@ -22,14 +23,27 @@ log = logging.getLogger(__name__)
 bp = Blueprint('sidekick', __name__, url_prefix='/api/sidekick')
 
 # Small in-process limiter: protects the expensive chat/quiz endpoints from
-# accidental loops in the UI. Keyed per user+route.
+# accidental loops in the UI. Keyed per user+route. Limits are configurable and
+# a value of 0 disables the bucket (used by the test suite).
 _WINDOW_SECONDS = 60
-_LIMITS = {'chat': 40, 'quiz': 20, 'default': 120}
+
+
+def _limits():
+    return {
+        'chat': int(os.environ.get('SIDEKICK_RATE_LIMIT_CHAT', '40')),
+        'quiz': int(os.environ.get('SIDEKICK_RATE_LIMIT_QUIZ', '20')),
+        'default': int(os.environ.get('SIDEKICK_RATE_LIMIT_DEFAULT', '120')),
+    }
+
+
 _hits = defaultdict(lambda: deque())
 
 
 def _limited(bucket, user_id):
-    limit = _LIMITS.get(bucket, _LIMITS['default'])
+    limits = _limits()
+    limit = limits.get(bucket, limits['default'])
+    if limit <= 0:
+        return False
     key = (bucket, user_id)
     now = time.time()
     queue = _hits[key]
