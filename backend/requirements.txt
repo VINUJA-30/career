@@ -7,7 +7,7 @@ openai==1.12.0
 scikit-learn==1.3.2
 python-dotenv==1.0.1
 werkzeug==3.0.1
-httpx<0.28.0
-google-generativeai
-groq
-gunicorn
+httpx==0.27.2
+google-generativeai==0.8.6
+groq==1.7.0
+gunicorn==27.0.1
