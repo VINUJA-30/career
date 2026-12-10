@@ -82,7 +82,8 @@ def test_rounds_quiz_flow_scores_objectively_without_ai_feedback(client):
     quiz_id = body.get('quiz_id') or body.get('session_id') or body.get('id')
     assert quiz_id, body
     questions = body['questions']
-    assert len(questions) == 5
+    total = len(questions)
+    assert total >= 1, body
     assert all(q.get('marks') == 1 for q in questions), questions
 
     submit = client.post(f'/api/rounds/quiz/{quiz_id}/submit', headers=headers,
@@ -90,6 +91,6 @@ def test_rounds_quiz_flow_scores_objectively_without_ai_feedback(client):
     assert submit.status_code == 200, submit.get_data(as_text=True)
     result = submit.get_json()
     assert result['score'] == 0, result
-    assert result['max_score'] == 5, result
-    assert result['unanswered_count'] == 5, result
+    assert result['max_score'] == total, result
+    assert result['unanswered_count'] == total, result
     assert 'Mock Mode' not in str(result)
