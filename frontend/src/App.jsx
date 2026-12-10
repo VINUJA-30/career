@@ -14,6 +14,14 @@ import QuizDashboard from './pages/QuizDashboard';
 import QuizTake from './pages/QuizTake';
 import QuizResult from './pages/QuizResult';
 import SessionComparison from './pages/SessionComparison';
+import RoundsHub from './pages/RoundsHub';
+import AssessmentSetup from './pages/AssessmentSetup';
+import AssessmentTake from './pages/AssessmentTake';
+import AssessmentResult from './pages/AssessmentResult';
+import CodingDashboard from './pages/CodingDashboard';
+import CodingProblem from './pages/CodingProblem';
+import TechnicalInterview from './pages/TechnicalInterview';
+import HrInterview from './pages/HrInterview';
 import { LanguageProvider } from './context/LanguageContext';
 
 const ProtectedRoute = ({ children }) => {
@@ -41,6 +49,15 @@ function App() {
             <Route path="/quiz/:id" element={<ProtectedRoute><QuizTake /></ProtectedRoute>} />
             <Route path="/quiz/:id/result" element={<ProtectedRoute><QuizResult /></ProtectedRoute>} />
             <Route path="/sessions" element={<ProtectedRoute><SessionComparison /></ProtectedRoute>} />
+            {/* The four rounds: assessment, coding, technical, HR */}
+            <Route path="/rounds" element={<ProtectedRoute><RoundsHub /></ProtectedRoute>} />
+            <Route path="/rounds/quiz" element={<ProtectedRoute><AssessmentSetup /></ProtectedRoute>} />
+            <Route path="/rounds/quiz/:id" element={<ProtectedRoute><AssessmentTake /></ProtectedRoute>} />
+            <Route path="/rounds/quiz/:id/result" element={<ProtectedRoute><AssessmentResult /></ProtectedRoute>} />
+            <Route path="/rounds/coding" element={<ProtectedRoute><CodingDashboard /></ProtectedRoute>} />
+            <Route path="/rounds/coding/:key" element={<ProtectedRoute><CodingProblem /></ProtectedRoute>} />
+            <Route path="/rounds/technical" element={<ProtectedRoute><TechnicalInterview /></ProtectedRoute>} />
+            <Route path="/rounds/hr" element={<ProtectedRoute><HrInterview /></ProtectedRoute>} />
           </Routes>
         </div>
       </LanguageProvider>
