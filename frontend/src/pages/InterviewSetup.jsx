@@ -4,6 +4,12 @@ import apiClient from '../api';
 import { UploadCloud, CheckCircle, Brain, Target, Shield, Globe } from 'lucide-react';
 import { useTranslation } from '../context/LanguageContext';
 
+const ROUND_TYPES = [
+  { key: 'HR', hint: 'Behavioural' },
+  { key: 'Technical', hint: 'Concept Q&A' },
+  { key: 'Coding', hint: 'Code editor' },
+];
+
 export default function InterviewSetup() {
   const navigate = useNavigate();
   const { lang, t, changeLanguage } = useTranslation();
@@ -40,6 +46,12 @@ export default function InterviewSetup() {
   };
 
   const startSession = async () => {
+    // Multiple-choice quizzes are scored objectively in Round 1 and never use the
+    // AI interview evaluator, so route them to the dedicated assessment flow.
+    if (interviewType === 'Quiz') {
+      navigate('/rounds/quiz');
+      return;
+    }
     setLoading(true);
     try {
       const res = await apiClient.post('/api/interview/start', {
@@ -208,23 +220,40 @@ export default function InterviewSetup() {
           </p>
           
           <div className="grid grid-cols-2 gap-4" style={{ marginBottom: '2rem' }}>
-            {['HR', 'Technical', 'Coding', 'Quiz'].map(type => (
+            {ROUND_TYPES.map(({ key, hint }) => (
               <div 
-                key={type}
-                onClick={() => setInterviewType(type)}
+                key={key}
+                onClick={() => setInterviewType(key)}
                 style={{ 
                   padding: '1rem', 
                   borderRadius: '12px', 
-                  border: interviewType === type ? '2px solid var(--primary)' : '1px solid var(--surface-border)',
-                  background: interviewType === type ? 'rgba(79, 70, 229, 0.1)' : 'transparent',
+                  border: interviewType === key ? '2px solid var(--primary)' : '1px solid var(--surface-border)',
+                  background: interviewType === key ? 'rgba(79, 70, 229, 0.1)' : 'transparent',
                   cursor: 'pointer',
                   textAlign: 'center'
                 }}
               >
-                <div style={{ fontWeight: 600 }}>{type}</div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>{type === 'HR' ? 'Behavioral' : type === 'Quiz' ? 'Timed MCQ' : 'Technical'}</div>
+                <div style={{ fontWeight: 600 }}>{key}</div>
+                <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>{hint}</div>
               </div>
             ))}
+
+            {/* Quiz is an objective MCQ assessment, so it opens its own flow. */}
+            <div
+              onClick={() => navigate('/rounds/quiz')}
+              title="Timed MCQ assessment with objective scoring"
+              style={{
+                padding: '1rem',
+                borderRadius: '12px',
+                border: '1px dashed var(--surface-border)',
+                background: 'transparent',
+                cursor: 'pointer',
+                textAlign: 'center',
+              }}
+            >
+              <div style={{ fontWeight: 600 }}>Quiz &rarr;</div>
+              <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>Timed MCQ · objective scoring</div>
+            </div>
           </div>
 
           <button 
