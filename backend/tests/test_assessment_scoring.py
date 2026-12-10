@@ -266,7 +266,7 @@ def test_syntax_error_is_a_compilation_error(client):
     result = coding(client, headers, 'submit', PY_SYNTAX_ERROR)
     assert result.status_code == 200, result.get_data(as_text=True)
     body = result.get_json()
-    assert body['status'] == 'compile_error', body
+    assert body['status'] == 'compilation_error', body
     assert body['passed'] == 0
     assert body.get('error') or body.get('stderr')
 
