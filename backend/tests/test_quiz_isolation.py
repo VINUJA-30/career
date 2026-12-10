@@ -75,7 +75,7 @@ def test_rounds_quiz_flow_scores_objectively_without_ai_feedback(client):
     """The real Round 1 endpoint path stays objective end to end."""
     headers = register(client, email='quiz-isolation-flow@example.com')
     start = client.post('/api/rounds/quiz/start', headers=headers,
-                        json={'category': 'technical', 'topic': 'Python',
+                        json={'category': 'technical', 'subject': 'Python',
                               'difficulty': 'beginner', 'count': 5, 'mode': 'general'})
     assert start.status_code in (200, 201), start.get_data(as_text=True)
     body = start.get_json()
