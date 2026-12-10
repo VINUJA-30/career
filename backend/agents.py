@@ -22,6 +22,15 @@ if GEMINI_KEY and "your_" not in GEMINI_KEY:
 else:
     gemini_model = None
 
+def llm_available():
+    """True when at least one configured provider client is ready.
+
+    The app degrades gracefully: without any API key the deterministic,
+    database-backed logic is used and the UI labels it as local mode.
+    """
+    return bool(groq_client or gemini_model or openai_client)
+
+
 def unified_query(prompt, system_instruction, is_json=False, lang='en'):
     """
     Tries Groq -> Gemini -> OpenAI -> Mock logic.
