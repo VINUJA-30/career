@@ -22,6 +22,7 @@ import os
 import re
 from datetime import datetime
 
+import assessment
 import knowledge
 from models import (
     db,
@@ -836,43 +837,20 @@ def submit_quiz(user_id, quiz_id, answers, time_taken=None, session_id=None):
     if not questions:
         raise ValueError('Quiz has no questions')
 
-    answers = answers or {}
-    score = 0.0
-    max_score = 0.0
-    correct_count = 0
-    topic_stats = {}
-    difficulty_stats = {}
+    # Objective MCQ grading: one mark per question, no AI and no partial credit.
+    graded = assessment.grade(questions, answers or {})
+    score = graded['score']
+    max_score = graded['max_score']
+    accuracy = graded['accuracy']
+    topic_stats = graded['topic_stats']
 
-    for question in questions:
-        raw = answers.get(str(question.id), answers.get(question.id))
-        try:
-            selected = int(raw) if raw is not None and raw != '' else None
-        except (TypeError, ValueError):
-            selected = None
-        if selected is not None and not 0 <= selected < len(_loads(question.options, [])):
-            selected = None
-        is_correct = selected is not None and selected == question.correct_index
-        marks = question.marks or DIFFICULTY_MARKS.get(question.difficulty, 1)
-        awarded = marks if is_correct else 0
-        max_score += marks
-        score += awarded
-        if is_correct:
-            correct_count += 1
+    for item in graded['review']:
         db.session.add(QuizAnswer(
-            quiz_id=quiz.id, question_id=question.id, user_id=user_id,
-            selected_index=selected, is_correct=is_correct, topic=question.topic,
-            difficulty=question.difficulty, marks_awarded=awarded,
+            quiz_id=quiz.id, question_id=item['question_id'], user_id=user_id,
+            selected_index=item['selected_index'], is_correct=item['is_correct'],
+            topic=item['topic'], difficulty=item['difficulty'],
+            marks_awarded=item['marks_awarded'],
         ))
-        topic_stats.setdefault(question.topic, {'total': 0, 'correct': 0})
-        topic_stats[question.topic]['total'] += 1
-        if is_correct:
-            topic_stats[question.topic]['correct'] += 1
-        difficulty_stats.setdefault(question.difficulty, {'total': 0, 'correct': 0})
-        difficulty_stats[question.difficulty]['total'] += 1
-        if is_correct:
-            difficulty_stats[question.difficulty]['correct'] += 1
-
-    accuracy = round(score / max_score, 4) if max_score else 0.0
     quiz.score = score
     quiz.max_score = max_score
     quiz.accuracy = accuracy
@@ -1054,17 +1032,26 @@ def quiz_result(user_id, quiz_id):
                 comparison.append(attempt)
                 seen.add(attempt['quiz_id'])
 
+    total_questions = len(answers) or quiz.question_count or 0
+    correct_count = sum(1 for a in answers if a.is_correct)
+    unanswered_count = sum(1 for a in answers if a.selected_index is None)
+    incorrect_count = max(0, total_questions - correct_count - unanswered_count)
+
     return {
         'quiz_id': quiz.id,
         'subject': quiz.subject,
         'difficulty': quiz.difficulty,
+        'evaluation': assessment.EVALUATION,
+        'marks_per_question': assessment.MARKS_PER_QUESTION,
         'score': quiz.score,
         'max_score': quiz.max_score,
+        'marks_label': '%s/%s' % (quiz.score or 0, quiz.max_score or 0),
         'accuracy': quiz.accuracy,
         'accuracy_pct': round((quiz.accuracy or 0) * 100, 1),
-        'total_questions': quiz.question_count,
-        'correct_count': sum(1 for a in answers if a.is_correct),
-        'incorrect_count': sum(1 for a in answers if not a.is_correct),
+        'total_questions': total_questions,
+        'correct_count': correct_count,
+        'incorrect_count': incorrect_count,
+        'unanswered_count': unanswered_count,
         'time_taken_seconds': quiz.time_taken_seconds,
         'submitted_at': quiz.submitted_at.isoformat() if quiz.submitted_at else None,
         'topic_analysis': topic_analysis,
