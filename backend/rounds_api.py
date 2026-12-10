@@ -8,6 +8,7 @@ always scope every read/write to the JWT identity.
 """
 
 import logging
+from datetime import datetime
 
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt_identity, jwt_required
@@ -188,7 +189,7 @@ def quiz_start():
         'mode': mode,
         'duration_seconds': duration or None,
         'resume_subjects': resume_subjects(uid) if mode == 'resume' else [],
-        'server_time': sidekick._now().isoformat(),
+        'server_time': datetime.utcnow().isoformat(),
     })
     return jsonify(quiz)
 
@@ -350,9 +351,7 @@ def coding_problem_detail(key):
     if problem is None:
         return fail('Problem not found', 404)
     payload = coding.public_problem(problem, include_tests=True)
-    payload['starter_code'] = {lang: coding.starters_for(lang) if hasattr(coding, 'starters_for')
-                               else None for lang in ('python', 'java', 'c')}
-    payload['starter_code'] = {k: v for k, v in payload['starter_code'].items() if v}
+    payload['starter_code'] = {lang: code for lang, code in coding.STARTERS.items()}
     payload['languages'] = language_availability()
     payload['submissions'] = [coding.submission_payload(r, include_code=True)
                               for r in (CodingSubmission.query
