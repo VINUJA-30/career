@@ -455,6 +455,7 @@ _subject(
            ['Removing all stop words', 'Splitting text into tokens such as words or sub-words',
             'Translating text to English', 'Compressing the vocabulary'], 1,
            'Tokenization converts raw text into the units a model consumes.'),
+    ],
 )
 
 
